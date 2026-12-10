@@ -231,7 +231,9 @@ def test_fetch_noaa_needs_a_station_and_reads_both_products(tmp_path):
         t = start + timedelta(minutes=30 * i)
         v = 1.0 + 0.9 * math.sin(2 * math.pi * (i / 2 - 3.0) / 12.42)
         curve.append({"t": t.strftime("%Y-%m-%d %H:%M"), "v": f"{v:.3f}"})
-    for k in range(8):
+    # Turns through the whole 96-hour curve: eight ended at 22:28 today, so
+    # after that there was no next turn and the test failed late in the day.
+    for k in range(14):
         t = start + timedelta(hours=3.0 + k * 6.21)
         hilo.append(
             {
