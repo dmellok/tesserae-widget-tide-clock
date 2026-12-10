@@ -151,6 +151,34 @@ def catmull_rom(values: list[float], x: float) -> float:
 # ----- the hand --------------------------------------------------------
 
 
+def tide_cycle(
+    prev_high_min: float | None,
+    next_high_min: float | None,
+    prev_low_min: float | None = None,
+    next_low_min: float | None = None,
+) -> tuple[float, float | None, float] | None:
+    """The cycle the dial shows: (previous high, the low between, next high).
+
+    Missing an end of the cycle it assumes the mean semi-diurnal length;
+    the low is None when neither known low falls between the two highs.
+    None when there is no high at all or the highs are out of order. The
+    hand and the numerals both read the cycle from here, so they agree."""
+    if prev_high_min is None and next_high_min is None:
+        return None
+    if prev_high_min is None:
+        prev_high_min = next_high_min - MEAN_TIDAL_CYCLE_MIN
+    if next_high_min is None:
+        next_high_min = prev_high_min + MEAN_TIDAL_CYCLE_MIN
+    if next_high_min - prev_high_min <= 0:
+        return None
+    low = None
+    if next_low_min is not None and prev_high_min < next_low_min < next_high_min:
+        low = next_low_min
+    elif prev_low_min is not None and prev_high_min < prev_low_min < next_high_min:
+        low = prev_low_min
+    return prev_high_min, low, next_high_min
+
+
 def hand_fraction(
     now_min: float,
     prev_high_min: float | None,
@@ -167,25 +195,65 @@ def hand_fraction(
     only the highs it is the plain fraction of the way from one to the
     next, and missing an end of the cycle it assumes the mean semi-diurnal
     length. For a symmetric tide the two readings agree."""
-    if prev_high_min is None and next_high_min is None:
+    cycle = tide_cycle(prev_high_min, next_high_min, prev_low_min, next_low_min)
+    if cycle is None:
         return 0.0
-    if prev_high_min is None:
-        prev_high_min = next_high_min - MEAN_TIDAL_CYCLE_MIN
-    if next_high_min is None:
-        next_high_min = prev_high_min + MEAN_TIDAL_CYCLE_MIN
-    span = next_high_min - prev_high_min
-    if span <= 0:
-        return 0.0
-    low = None
-    if next_low_min is not None and prev_high_min < next_low_min < next_high_min:
-        low = next_low_min
-    elif prev_low_min is not None and prev_high_min < prev_low_min < next_high_min:
-        low = prev_low_min
+    prev_high_min, low, next_high_min = cycle
     if low is None:
+        span = next_high_min - prev_high_min
         return max(0.0, min(1.0, (now_min - prev_high_min) / span))
     if now_min <= low:
         return max(0.0, 0.5 * (now_min - prev_high_min) / (low - prev_high_min))
     return min(1.0, 0.5 + 0.5 * (now_min - low) / (next_high_min - low))
+
+
+# How far a half cycle's hours per division may sit from a whole number and
+# still be labelled with it. The farthest numeral, five divisions out, is
+# then never more than an hour and a quarter wrong: a semi-diurnal half of
+# 4.5 to 7.5 hours keeps the usual 5 to 1, a diurnal one of 10.5 to 13.5
+# hours gets 10, 8, 6, 4, 2, and a 9-hour half gets none.
+NUMERAL_SLACK_H = 0.25
+
+
+def numeral_step(half_min: float) -> int | None:
+    """Whole hours per division for a half cycle of ``half_min`` minutes, or
+    None when no whole number fits closely enough to mean anything.
+
+    The dial splits each half into six divisions, so a numeral k divisions
+    before the turn reads k times this. A tide clock's nominal hour is the
+    semi-diurnal case, where this is 1."""
+    step = half_min / 60.0 / 6.0
+    whole = round(step)
+    if whole < 1 or abs(step - whole) > NUMERAL_SLACK_H:
+        return None
+    return int(whole)
+
+
+def dial_numerals(
+    prev_high_min: float | None,
+    next_high_min: float | None,
+    prev_low_min: float | None = None,
+    next_low_min: float | None = None,
+) -> dict[str, int | None]:
+    """Hours per division on each side of the dial: "ebb" for the right
+    side, high water down to low, and "flood" for the left, low back up to
+    high. None leaves that side's numerals off.
+
+    Each half is measured on its own, as the hand is, so a diurnal tide's
+    twelve-hour halves read 10, 8, 6, 4, 2 where the nominal dial would say
+    5 to 1. Without a low between the highs each half is taken as half the
+    cycle; without any high the dial keeps the nominal hour, as the hand
+    keeps the mean cycle."""
+    cycle = tide_cycle(prev_high_min, next_high_min, prev_low_min, next_low_min)
+    if cycle is None:
+        return {"ebb": 1, "flood": 1}
+    prev_high_min, low, next_high_min = cycle
+    if low is None:
+        low = prev_high_min + (next_high_min - prev_high_min) / 2.0
+    return {
+        "ebb": numeral_step(low - prev_high_min),
+        "flood": numeral_step(next_high_min - low),
+    }
 
 
 def hand_angle(fraction: float) -> float:

@@ -45,9 +45,13 @@ function dialSvg(d, compact) {
   parts.push(`<text class="d-word"><textPath href="#tc-top" startOffset="50%" text-anchor="middle">HIGH TIDE</textPath></text>`);
   parts.push(`<text class="d-word d-word-b"><textPath href="#tc-bot" startOffset="50%" text-anchor="middle">LOW TIDE</textPath></text>`);
 
-  /* Twelve divisions, a tide clock's nominal hour each. The numerals count
-     down to the next turn: 5 to 1 on the right toward low water, 5 to 1 on
-     the left back up toward high. */
+  /* Twelve divisions, six to each half of the cycle. The numerals count
+     down the hours to the next turn: on the right toward low water, on the
+     left back up toward high. The server says how many hours a division is
+     on each side, from the length of that half of today's cycle: 1 on a
+     semi-diurnal tide (a tide clock's 5 to 1), 2 on a diurnal one (10 to 2),
+     and none where no whole number fits, which leaves that side bare. */
+  const steps = d.numerals || { ebb: 1, flood: 1 };
   const ri = R - 108;
   for (let k = 0; k < 12; k += 1) {
     const deg = k * 30;
@@ -63,8 +67,9 @@ function dialSvg(d, compact) {
       const [bx2, by2] = polar(R - 18, deg);
       parts.push(`<line class="d-tick-main" x1="${bx1.toFixed(1)}" y1="${by1.toFixed(1)}" x2="${bx2.toFixed(1)}" y2="${by2.toFixed(1)}"/>`);
     }
-    if (!main && !compact) {
-      const n = 6 - (k % 6);
+    const step = k < 6 ? steps.ebb : steps.flood;
+    if (!main && !compact && step) {
+      const n = (6 - (k % 6)) * step;
       const [nx, ny] = polar(ri - 112, deg);
       parts.push(`<text class="d-num" x="${nx.toFixed(1)}" y="${(ny + 26).toFixed(1)}">${n}</text>`);
     }

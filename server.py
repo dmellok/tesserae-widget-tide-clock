@@ -344,6 +344,9 @@ def shape(
         0.0, mins(prev_high), mins(next_high), mins(prev_low), mins(next_low)
     )
     angle = tidemath.hand_angle(fraction)
+    numerals = tidemath.dial_numerals(
+        mins(prev_high), mins(next_high), mins(prev_low), mins(next_low)
+    )
 
     def ev(e):
         return None if e is None else _event(e[0], e[1], e[2], t0, now, units, clock)
@@ -421,6 +424,7 @@ def shape(
         "state": state,
         "height_now": height_now,
         "hand": {"fraction": round(fraction, 4), "angle": round(angle, 2)},
+        "numerals": numerals,
         "prev_high": ev(prev_high),
         "next_high": ev(next_high),
         "prev_low": ev(prev_low),

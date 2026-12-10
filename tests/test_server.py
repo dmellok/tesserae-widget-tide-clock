@@ -35,7 +35,9 @@ class _Resp:
         return False
 
 
-def _open_meteo_doc(now: datetime) -> dict:
+def _open_meteo_doc(
+    now: datetime, period_h: float = 12.42, wobble: float = 0.05
+) -> dict:
     """A marine response around ``now``: hourly from yesterday for four days."""
     start = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     times, vals = [], []
@@ -44,8 +46,8 @@ def _open_meteo_doc(now: datetime) -> dict:
         times.append(t.strftime("%Y-%m-%dT%H:%M"))
         vals.append(
             round(
-                0.4 * math.sin(2 * math.pi * (i - 3.0) / 12.42)
-                + 0.05 * math.sin(i / 2.0),
+                0.4 * math.sin(2 * math.pi * (i - 3.0) / period_h)
+                + wobble * math.sin(i / 2.0),
                 3,
             )
         )
@@ -136,6 +138,34 @@ def test_shape_from_hourly_series_finds_events_marks_now_and_sets_the_hand():
     assert out["sun_today"]["sunrise"].startswith("06:")
     assert out["moon"]["flip"] is True
     assert all(e["date"] == "2026-10-28" for e in out["today"])
+
+
+def _shape_at(now: datetime, doc: dict) -> dict:
+    times = [
+        datetime.strptime(t, "%Y-%m-%dT%H:%M").replace(tzinfo=MEL)
+        for t in doc["hourly"]["time"]
+    ]
+    return server.shape(
+        times=times,
+        heights=doc["hourly"]["sea_level_height_msl"],
+        events=None,
+        now=now,
+        lat=-37.81,
+        lon=144.96,
+        hours=24,
+        units="m",
+        clock="24",
+    )
+
+
+def test_the_dial_counts_in_hours_that_fit_the_tide():
+    """tesserae-widgets#251: a semi-diurnal tide keeps a tide clock's 5 to 1;
+    a diurnal one, a high and a low a day, counts 10, 8, 6, 4, 2."""
+    now = datetime(2026, 10, 28, 15, 10, tzinfo=MEL)
+    semi = _shape_at(now, _open_meteo_doc(now))
+    assert semi["numerals"] == {"ebb": 1, "flood": 1}
+    diurnal = _shape_at(now, _open_meteo_doc(now, period_h=24.84, wobble=0.0))
+    assert diurnal["numerals"] == {"ebb": 2, "flood": 2}
 
 
 def test_shape_in_feet_and_twelve_hour_clock():
@@ -231,7 +261,9 @@ def test_fetch_noaa_needs_a_station_and_reads_both_products(tmp_path):
         t = start + timedelta(minutes=30 * i)
         v = 1.0 + 0.9 * math.sin(2 * math.pi * (i / 2 - 3.0) / 12.42)
         curve.append({"t": t.strftime("%Y-%m-%d %H:%M"), "v": f"{v:.3f}"})
-    for k in range(8):
+    # Turns through the whole 96-hour curve: eight ended at 22:28 today, so
+    # after that there was no next turn and the test failed late in the day.
+    for k in range(14):
         t = start + timedelta(hours=3.0 + k * 6.21)
         hilo.append(
             {
