@@ -1,7 +1,7 @@
 {
   "tesserae_compat": "1.x",
   "name": "Tide Clock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "kind": "widget",
   "description": "The tide at a place: a classic tide-clock dial with one hand sweeping from high water through low and back, the tide curve for the next day or two with now marked, today's highs and lows with times and heights, sunrise and sunset on the curve, and the Moon's phase. Open-Meteo's marine model anywhere on the coast with no key, or a NOAA station's exact predictions in the United States.",
   "icon": "ph-waves",

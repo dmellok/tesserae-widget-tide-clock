@@ -13,13 +13,17 @@ Open-Meteo marine model.*
 
 **The dial** is the instrument sailors have hung in their halls for a century:
 HIGH TIDE at the top, LOW TIDE at the bottom, and one hand that sweeps round
-once per tidal cycle. The numerals count down to the next turn, 5 to 1 down
-the right side toward low water and 5 to 1 up the left side back toward high.
+once per tidal cycle. The numerals count down the hours to the next turn,
+down the right side toward low water and up the left side back toward high.
 The hand's position is worked out from the real highs and lows, not from a
 12 h 25 min clockwork: it points straight up at the moment of high water and
 straight down at low water, and each half of the cycle is scaled on its own,
 so it is right at both ends even on a mixed tide whose ebb and flood run
-unequal. The numerals are nominal hours and read as a guide between them.
+unequal. The numerals are whole hours that fit the tide: 5 to 1 on a tide
+with two highs a day, 10, 8, 6, 4, 2 on one with a single high and low, each
+side counted from its own half of the cycle. A side whose half fits no whole
+number of hours a division, such as nine hours, is left without numerals
+rather than labelled wrong. They read as a guide between the turns.
 RISING or FALLING is written on the face as well, because a hand alone is
 easy to misread at a glance.
 

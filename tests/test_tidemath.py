@@ -148,6 +148,54 @@ def test_hand_assumes_a_mean_cycle_when_an_end_is_missing():
     assert tidemath.hand_fraction(10, None, None) == 0.0
 
 
+# ----- the numerals ----------------------------------------------------
+
+
+def test_a_semi_diurnal_tide_keeps_the_nominal_hours():
+    """Six-hour halves: one hour a division, the tide clock's 5 to 1."""
+    assert tidemath.dial_numerals(0, 745, None, 372.5) == {"ebb": 1, "flood": 1}
+    assert tidemath.dial_numerals(0, 745) == {"ebb": 1, "flood": 1}
+
+
+def test_a_diurnal_tide_counts_in_twos():
+    """issue tesserae-widgets#251: South Padre's one high and one low a day
+    are about twelve hours apart, so each division is about two hours and
+    the dial reads 10, 8, 6, 4, 2."""
+    assert tidemath.dial_numerals(-300, 1190, None, 445) == {"ebb": 2, "flood": 2}
+
+
+def test_each_half_is_labelled_on_its_own():
+    """A mixed tide's ebb and flood run unequal; each side of the dial is
+    measured from its own half, as the hand is."""
+    assert tidemath.dial_numerals(0, 1110, 370, None) == {"ebb": 1, "flood": 2}
+
+
+def test_a_half_no_whole_hour_fits_is_left_bare():
+    """Nine hours is 1.5 an hour a division: neither 1 nor 2 is close enough
+    to mean anything, and a three-hour half is under one."""
+    assert tidemath.numeral_step(9 * 60) is None
+    assert tidemath.numeral_step(3 * 60) is None
+    assert tidemath.dial_numerals(0, 540, 180, None) == {"ebb": None, "flood": 1}
+
+
+def test_the_numerals_keep_the_nominal_hour_without_a_tide():
+    assert tidemath.dial_numerals(None, None) == {"ebb": 1, "flood": 1}
+    assert tidemath.dial_numerals(10, 5) == {"ebb": 1, "flood": 1}
+
+
+def test_the_numerals_and_the_hand_agree_on_the_low():
+    """The hand points straight down at the low it was given; the numerals
+    split the dial at that same low."""
+    prev_high, low, next_high = 0, 300, 1050
+    assert (
+        abs(tidemath.hand_fraction(low, prev_high, next_high, None, low) - 0.5) < 1e-9
+    )
+    assert tidemath.dial_numerals(prev_high, next_high, None, low) == {
+        "ebb": 1,
+        "flood": 2,
+    }
+
+
 # ----- sun -------------------------------------------------------------
 
 
