@@ -19,11 +19,15 @@ The hand's position is worked out from the real highs and lows, not from a
 12 h 25 min clockwork: it points straight up at the moment of high water and
 straight down at low water, and each half of the cycle is scaled on its own,
 so it is right at both ends even on a mixed tide whose ebb and flood run
-unequal. The numerals are whole hours that fit the tide: 5 to 1 on a tide
-with two highs a day, 10, 8, 6, 4, 2 on one with a single high and low, each
-side counted from its own half of the cycle. A side whose half fits no whole
-number of hours a division, such as nine hours, is left without numerals
-rather than labelled wrong. They read as a guide between the turns.
+unequal. The numerals are the whole hours left until the next turn, each at
+its true place on its side of the dial, counted from that side's own half of
+the cycle: 5 to 1 on a tide with two highs a day, 10, 8, 6, 4, 2 on one with
+twelve hours each way, and on a mixed tide with a fifteen-hour fall and a
+ten-hour rise 14 down to 2 on the right and 8 down to 2 on the left. A short
+side is numbered every hour, a side of about eight to sixteen hours every
+second hour and a longer one more coarsely, with a small tick for each hour
+between, so no side is left without numerals and they do not move about
+when a forecast shifts by a few minutes.
 RISING or FALLING is written on the face as well, because a hand alone is
 easy to misread at a glance.
 

@@ -158,14 +158,43 @@ def _shape_at(now: datetime, doc: dict) -> dict:
     )
 
 
+def _dial_labels(out: dict, side: str) -> list[int]:
+    return [m["n"] for m in out["numerals"][side] if m["label"]]
+
+
 def test_the_dial_counts_in_hours_that_fit_the_tide():
     """tesserae-widgets#251: a semi-diurnal tide keeps a tide clock's 5 to 1;
     a diurnal one, a high and a low a day, counts 10, 8, 6, 4, 2."""
     now = datetime(2026, 10, 28, 15, 10, tzinfo=MEL)
     semi = _shape_at(now, _open_meteo_doc(now))
-    assert semi["numerals"] == {"ebb": 1, "flood": 1}
+    assert _dial_labels(semi, "ebb") == [5, 4, 3, 2, 1]
+    assert _dial_labels(semi, "flood") == [5, 4, 3, 2, 1]
     diurnal = _shape_at(now, _open_meteo_doc(now, period_h=24.84, wobble=0.0))
-    assert diurnal["numerals"] == {"ebb": 2, "flood": 2}
+    assert _dial_labels(diurnal, "ebb") == [10, 8, 6, 4, 2]
+    assert _dial_labels(diurnal, "flood") == [10, 8, 6, 4, 2]
+
+
+def test_the_dial_marks_are_what_the_client_draws():
+    """The contract with client.js: two lists of marks, each a whole number
+    of hours, an angle on its own side of the dial and a label flag, and the
+    whole frame still serialises."""
+    now = datetime(2026, 10, 28, 15, 10, tzinfo=MEL)
+    for doc in (
+        _open_meteo_doc(now),
+        _open_meteo_doc(now, period_h=24.84, wobble=0.0),
+        _open_meteo_doc(now, period_h=18.0, wobble=0.0),
+    ):
+        out = _shape_at(now, doc)
+        json.dumps(out)
+        assert set(out["numerals"]) == {"ebb", "flood"}
+        for side, lo in (("ebb", 0.0), ("flood", 180.0)):
+            marks = out["numerals"][side]
+            assert any(m["label"] for m in marks), "no side is left bare"
+            for m in marks:
+                assert set(m) == {"n", "angle", "label"}
+                assert isinstance(m["n"], int) and m["n"] >= 1
+                assert lo < m["angle"] < lo + 180.0
+                assert isinstance(m["label"], bool)
 
 
 def test_shape_in_feet_and_twelve_hour_clock():

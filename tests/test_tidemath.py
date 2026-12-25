@@ -151,49 +151,172 @@ def test_hand_assumes_a_mean_cycle_when_an_end_is_missing():
 # ----- the numerals ----------------------------------------------------
 
 
-def test_a_semi_diurnal_tide_keeps_the_nominal_hours():
-    """Six-hour halves: one hour a division, the tide clock's 5 to 1."""
-    assert tidemath.dial_numerals(0, 745, None, 372.5) == {"ebb": 1, "flood": 1}
-    assert tidemath.dial_numerals(0, 745) == {"ebb": 1, "flood": 1}
+def _labels(marks: list[dict]) -> list[int]:
+    return [m["n"] for m in marks if m["label"]]
 
 
-def test_a_diurnal_tide_counts_in_twos():
-    """issue tesserae-widgets#251: South Padre's one high and one low a day
-    are about twelve hours apart, so each division is about two hours and
-    the dial reads 10, 8, 6, 4, 2."""
-    assert tidemath.dial_numerals(-300, 1190, None, 445) == {"ebb": 2, "flood": 2}
+def _angle_of(marks: list[dict], n: int) -> float:
+    return next(m["angle"] for m in marks if m["n"] == n)
+
+
+def test_an_ordinary_semi_diurnal_tide_reads_five_to_one():
+    """About 6 h 12 min a side: the tide clock's 5 to 1 on both sides, each
+    within six degrees of the even division it sat on before, and every
+    mark carries a numeral."""
+    out = tidemath.dial_numerals(0, 745, None, 372.5)
+    assert _labels(out["ebb"]) == [5, 4, 3, 2, 1]
+    assert _labels(out["flood"]) == [5, 4, 3, 2, 1]
+    assert all(m["label"] for m in out["ebb"] + out["flood"])
+    for k, m in enumerate(out["ebb"], start=1):
+        assert abs(m["angle"] - 30.0 * k) < 6.0
+    for k, m in enumerate(out["flood"], start=1):
+        assert abs(m["angle"] - (180.0 + 30.0 * k)) < 6.0
+    # Without the low between the highs each side is half the cycle.
+    assert tidemath.dial_numerals(0, 745) == out
+
+
+def test_six_hour_sides_land_exactly_on_the_even_divisions():
+    out = tidemath.dial_numerals(0, 720, None, 360)
+    assert [(m["n"], m["angle"]) for m in out["ebb"]] == [
+        (5, 30.0),
+        (4, 60.0),
+        (3, 90.0),
+        (2, 120.0),
+        (1, 150.0),
+    ]
+    assert [(m["n"], m["angle"]) for m in out["flood"]] == [
+        (5, 210.0),
+        (4, 240.0),
+        (3, 270.0),
+        (2, 300.0),
+        (1, 330.0),
+    ]
+
+
+def test_a_long_fall_and_a_short_rise_both_get_numerals_at_true_places():
+    """issue tesserae-widgets#251: at South Padre the fall takes 14 to 16
+    hours and the rise 8 to 10.5. Under the old six-division rule neither
+    side was labelled. Now a 15 hour fall reads 14 down to 2 and a 10 hour
+    rise 8 down to 2, each where that many hours really remain."""
+    fall, rise = 15 * 60, 10 * 60
+    out = tidemath.dial_numerals(0, fall + rise, None, fall)
+    assert _labels(out["ebb"]) == [14, 12, 10, 8, 6, 4, 2]
+    assert _labels(out["flood"]) == [8, 6, 4, 2]
+    # 14 hours before low is one hour into a 15 hour fall: 1/15 of the way
+    # down the right side.
+    assert abs(_angle_of(out["ebb"], 14) - 180.0 / 15.0) < 0.01
+    assert abs(_angle_of(out["ebb"], 2) - 180.0 * 13.0 / 15.0) < 0.01
+    # 8 hours before high is two hours into a 10 hour rise.
+    assert abs(_angle_of(out["flood"], 8) - (180.0 + 180.0 * 2.0 / 10.0)) < 0.01
+    # The hours between the numerals are ticked but not labelled.
+    assert [m["n"] for m in out["ebb"] if not m["label"]] == [13, 11, 9, 7, 5, 3, 1]
+
+
+def test_every_length_in_the_reported_range_is_labelled_on_both_sides():
+    for fall in range(14 * 60, 16 * 60 + 1, 5):
+        for rise in range(8 * 60, 10 * 60 + 31, 5):
+            out = tidemath.dial_numerals(0, fall + rise, None, fall)
+            assert len(_labels(out["ebb"])) >= 6, fall
+            assert len(_labels(out["flood"])) >= 3, rise
+            assert all(n % 2 == 0 for n in _labels(out["ebb"] + out["flood"]))
+
+
+def test_a_forecast_that_moves_ten_minutes_keeps_the_numerals():
+    """The two pictures in the issue: low at 08:30 and high at 19:00, then
+    the high moved to 18:50. The numerals stay, and each moves by under
+    two and a half degrees."""
+    before = tidemath.dial_numerals(-900, 630, None, 0)["flood"]  # 10 h 30 rise
+    after = tidemath.dial_numerals(-900, 620, None, 0)["flood"]  # 10 h 20 rise
+    assert _labels(before) == _labels(after) == [8, 6, 4, 2]
+    for n in (8, 6, 4, 2):
+        assert abs(_angle_of(before, n) - _angle_of(after, n)) < 2.5
+    # And the same on the long side.
+    ebb_a = tidemath.dial_numerals(0, 1530, None, 900)["ebb"]
+    ebb_b = tidemath.dial_numerals(0, 1530, None, 910)["ebb"]
+    assert _labels(ebb_a) == _labels(ebb_b) == [14, 12, 10, 8, 6, 4, 2]
+
+
+def test_a_diurnal_tide_of_twelve_hours_a_side_counts_in_twos():
+    """12 h 25 min a side: 10, 8, 6, 4, 2. The 12 would sit on the high
+    mark, so it is left out."""
+    out = tidemath.dial_numerals(-300, 1190, None, 445)
+    assert _labels(out["ebb"]) == [10, 8, 6, 4, 2]
+    assert _labels(out["flood"]) == [10, 8, 6, 4, 2]
 
 
 def test_each_half_is_labelled_on_its_own():
     """A mixed tide's ebb and flood run unequal; each side of the dial is
     measured from its own half, as the hand is."""
-    assert tidemath.dial_numerals(0, 1110, 370, None) == {"ebb": 1, "flood": 2}
+    out = tidemath.dial_numerals(0, 1110, 370, None)
+    assert _labels(out["ebb"]) == [5, 4, 3, 2, 1]
+    assert _labels(out["flood"]) == [10, 8, 6, 4, 2]  # 12 h 20 min
 
 
-def test_a_half_no_whole_hour_fits_is_left_bare():
-    """Nine hours is 1.5 an hour a division: neither 1 nor 2 is close enough
-    to mean anything, and a three-hour half is under one."""
-    assert tidemath.numeral_step(9 * 60) is None
-    assert tidemath.numeral_step(3 * 60) is None
-    assert tidemath.dial_numerals(0, 540, 180, None) == {"ebb": None, "flood": 1}
+def test_a_nine_hour_half_is_no_longer_left_bare():
+    """Nine hours fitted no whole number of hours a division and used to
+    get nothing; a three-hour half likewise."""
+    assert _labels(tidemath.side_marks(9 * 60, "ebb")) == [8, 6, 4, 2]
+    assert _labels(tidemath.side_marks(3 * 60, "flood")) == [2, 1]
 
 
-def test_the_numerals_keep_the_nominal_hour_without_a_tide():
-    assert tidemath.dial_numerals(None, None) == {"ebb": 1, "flood": 1}
-    assert tidemath.dial_numerals(10, 5) == {"ebb": 1, "flood": 1}
+def test_no_plausible_half_is_left_without_numerals_or_crowded():
+    """Every half from 3 to 30 hours, minute by minute: at least two
+    numerals, never more than eight, none nearer than ten degrees to the
+    high or low mark, and numerals at least twenty degrees apart."""
+    for side, base in (("ebb", 0.0), ("flood", 180.0)):
+        for half in range(180, 1801):
+            marks = tidemath.side_marks(half, side)
+            labelled = [m for m in marks if m["label"]]
+            assert 2 <= len(labelled) <= 8, half
+            angles = [m["angle"] - base for m in labelled]
+            assert all(10.0 <= a <= 170.0 for a in angles), half
+            assert all(b - a >= 20.0 for a, b in zip(angles, angles[1:])), half
+            assert [m["n"] for m in marks] == sorted(
+                (m["n"] for m in marks), reverse=True
+            )
 
 
-def test_the_numerals_and_the_hand_agree_on_the_low():
-    """The hand points straight down at the low it was given; the numerals
-    split the dial at that same low."""
-    prev_high, low, next_high = 0, 300, 1050
-    assert (
-        abs(tidemath.hand_fraction(low, prev_high, next_high, None, low) - 0.5) < 1e-9
-    )
-    assert tidemath.dial_numerals(prev_high, next_high, None, low) == {
-        "ebb": 1,
-        "flood": 2,
-    }
+def test_the_spacing_grows_with_the_half():
+    assert tidemath.numeral_spacing(6.2 * 60) == 1
+    assert tidemath.numeral_spacing(8 * 60) == 2
+    assert tidemath.numeral_spacing(16 * 60) == 2
+    assert tidemath.numeral_spacing(20 * 60) == 3
+    assert tidemath.numeral_spacing(30 * 60) == 4
+    assert tidemath.numeral_spacing(1000 * 60) == 24
+
+
+def test_a_numeral_sits_where_the_hand_points_with_that_many_hours_left():
+    prev_high, low, next_high = 0, 900, 1500
+    out = tidemath.dial_numerals(prev_high, next_high, None, low)
+    for m in out["ebb"]:
+        now = low - m["n"] * 60
+        hand = tidemath.hand_angle(
+            tidemath.hand_fraction(now, prev_high, next_high, None, low)
+        )
+        assert abs(hand - m["angle"]) < 0.01
+    for m in out["flood"]:
+        now = next_high - m["n"] * 60
+        hand = tidemath.hand_angle(
+            tidemath.hand_fraction(now, prev_high, next_high, low, None)
+        )
+        assert abs(hand - m["angle"]) < 0.01
+
+
+def test_the_numerals_keep_the_nominal_dial_without_a_tide():
+    nominal = tidemath.dial_numerals(0, 720, None, 360)
+    assert tidemath.dial_numerals(None, None) == nominal
+    assert tidemath.dial_numerals(10, 5) == nominal
+
+
+def test_a_half_of_no_length_has_no_marks_and_a_wrong_side_is_refused():
+    assert tidemath.side_marks(0, "ebb") == []
+    assert tidemath.side_marks(-30, "flood") == []
+    try:
+        tidemath.side_marks(360, "left")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an unknown side must be refused")
 
 
 # ----- sun -------------------------------------------------------------
