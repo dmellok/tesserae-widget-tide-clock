@@ -27,6 +27,24 @@ const polar = (r, deg) => {
 
 /* ---- the dial ------------------------------------------------------- */
 
+/* The dial's hour marks as one flat list of {n, angle, label}, from the
+   server's two sides. Anything that is not a list of marks (no data yet, or
+   a frame shaped by an older server) falls back to the nominal tide clock:
+   5 to 1 down the right and 5 to 1 up the left, on the twelve even
+   divisions. */
+function dialMarks(numerals) {
+  const ok = (m) => m && Number.isFinite(Number(m.n)) && Number.isFinite(Number(m.angle));
+  const sides = numerals && [numerals.ebb, numerals.flood];
+  if (sides && sides.every((s) => Array.isArray(s) && s.every(ok))) {
+    return sides[0].concat(sides[1]).map((m) => ({ n: Number(m.n), angle: Number(m.angle), label: !!m.label }));
+  }
+  const nominal = [];
+  for (let k = 1; k < 12; k += 1) {
+    if (k !== 6) nominal.push({ n: 6 - (k % 6), angle: k * 30, label: true });
+  }
+  return nominal;
+}
+
 function dialSvg(d, compact) {
   const R = 500;
   const parts = [];
@@ -45,35 +63,36 @@ function dialSvg(d, compact) {
   parts.push(`<text class="d-word"><textPath href="#tc-top" startOffset="50%" text-anchor="middle">HIGH TIDE</textPath></text>`);
   parts.push(`<text class="d-word d-word-b"><textPath href="#tc-bot" startOffset="50%" text-anchor="middle">LOW TIDE</textPath></text>`);
 
-  /* Twelve divisions, six to each half of the cycle. The numerals count
-     down the hours to the next turn: on the right toward low water, on the
-     left back up toward high. The server says how many hours a division is
-     on each side, from the length of that half of today's cycle: 1 on a
-     semi-diurnal tide (a tide clock's 5 to 1), 2 on a diurnal one (10 to 2),
-     and none where no whole number fits, which leaves that side bare. */
-  const steps = d.numerals || { ebb: 1, flood: 1 };
+  /* The high and low marks at the top and bottom, and the half-way marks
+     across the band at the sides, are the fixed frame of the dial. */
   const ri = R - 108;
-  for (let k = 0; k < 12; k += 1) {
-    const deg = k * 30;
-    const main = k === 0 || k === 6;
-    const quarter = k === 3 || k === 9;
-    const len = main ? 46 : quarter ? 34 : 24;
+  const tick = (cls, deg, len) => {
     const [x1, y1] = polar(ri - 6, deg);
     const [x2, y2] = polar(ri - 6 - len, deg);
-    parts.push(`<line class="d-tick${main ? ' d-tick-main' : quarter ? ' d-tick-q' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`);
-    if (quarter) {
-      /* The quarter marks also cross the band, as on a printed dial. */
-      const [bx1, by1] = polar(R - 108, deg);
-      const [bx2, by2] = polar(R - 18, deg);
-      parts.push(`<line class="d-tick-main" x1="${bx1.toFixed(1)}" y1="${by1.toFixed(1)}" x2="${bx2.toFixed(1)}" y2="${by2.toFixed(1)}"/>`);
+    parts.push(`<line class="${cls}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`);
+  };
+  [0, 180].forEach((deg) => tick('d-tick d-tick-main', deg, 46));
+  [90, 270].forEach((deg) => {
+    const [bx1, by1] = polar(R - 108, deg);
+    const [bx2, by2] = polar(R - 18, deg);
+    parts.push(`<line class="d-tick-main" x1="${bx1.toFixed(1)}" y1="${by1.toFixed(1)}" x2="${bx2.toFixed(1)}" y2="${by2.toFixed(1)}"/>`);
+  });
+
+  /* The hour marks. The numerals count down the whole hours left to the
+     next turn: on the right toward low water, on the left back up toward
+     high. The server places every mark at its true angle for the length of
+     that half of today's cycle and says which ones carry a numeral, so a
+     six-hour side reads 5 to 1 and a fifteen-hour one 14, 12, 10 and so on.
+     A mark with a numeral gets the full tick, one between numerals a short
+     one. Without marks from the server the dial is the nominal 5 to 1. */
+  const marks = dialMarks(d.numerals);
+  marks.forEach((m) => {
+    tick('d-tick', m.angle, m.label ? 24 : 13);
+    if (m.label && !compact) {
+      const [nx, ny] = polar(ri - 112, m.angle);
+      parts.push(`<text class="d-num" x="${nx.toFixed(1)}" y="${(ny + 26).toFixed(1)}">${m.n}</text>`);
     }
-    const step = k < 6 ? steps.ebb : steps.flood;
-    if (!main && !compact && step) {
-      const n = (6 - (k % 6)) * step;
-      const [nx, ny] = polar(ri - 112, deg);
-      parts.push(`<text class="d-num" x="${nx.toFixed(1)}" y="${(ny + 26).toFixed(1)}">${n}</text>`);
-    }
-  }
+  });
 
   /* The state, in words: the hand says it, but words survive a glance on a
      panel. It sits under the hub unless the hand points down, when it moves

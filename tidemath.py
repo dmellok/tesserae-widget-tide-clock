@@ -207,26 +207,74 @@ def hand_fraction(
     return min(1.0, 0.5 + 0.5 * (now_min - low) / (next_high_min - low))
 
 
-# How far a half cycle's hours per division may sit from a whole number and
-# still be labelled with it. The farthest numeral, five divisions out, is
-# then never more than an hour and a quarter wrong: a semi-diurnal half of
-# 4.5 to 7.5 hours keeps the usual 5 to 1, a diurnal one of 10.5 to 13.5
-# hours gets 10, 8, 6, 4, 2, and a 9-hour half gets none.
-NUMERAL_SLACK_H = 0.25
+# The numerals are whole hours left until the next turn, each at its true
+# place along its side of the dial. How many hours apart they are labelled
+# depends on how long the side's half cycle is, so they never crowd: a half
+# of up to the first figure in a pair is labelled every second figure hours.
+# An ordinary semi-diurnal half of about 6 h 12 min reads 5 to 1, a 15 hour
+# fall 14, 12, 10 and so on, a 10 hour rise 8, 6, 4, 2.
+NUMERAL_SPACING = [
+    (7.5, 1),
+    (16.5, 2),
+    (24.0, 3),
+    (32.0, 4),
+    (48.0, 6),
+    (96.0, 12),
+]
+NUMERAL_SPACING_BEYOND = 24
+# A numeral closer than this to the top or bottom of the dial would sit on
+# the high or low mark, so it is left out: the 6 of a 6 h 12 min half is.
+NUMERAL_CLEAR_DEG = 10.0
+# The same for the small hour ticks, which need less room.
+TICK_CLEAR_DEG = 8.0
+# Past this an hour tick is too fine to draw; only the numerals are ticked.
+HOUR_TICKS_UP_TO_H = 48.0
+# With no tide to measure, the dial is a tide clock's nominal six hours a
+# side, which puts 5 to 1 on the twelve even divisions.
+NOMINAL_HALF_MIN = 360.0
 
 
-def numeral_step(half_min: float) -> int | None:
-    """Whole hours per division for a half cycle of ``half_min`` minutes, or
-    None when no whole number fits closely enough to mean anything.
+def numeral_spacing(half_min: float) -> int:
+    """Whole hours between numerals for a half cycle of ``half_min``
+    minutes: 1 on a short side, 2 from about 8 to 16 hours, coarser beyond.
+    Always at least 1, so no length of half is left without numerals."""
+    hours = half_min / 60.0
+    for up_to, spacing in NUMERAL_SPACING:
+        if hours <= up_to:
+            return spacing
+    return NUMERAL_SPACING_BEYOND
 
-    The dial splits each half into six divisions, so a numeral k divisions
-    before the turn reads k times this. A tide clock's nominal hour is the
-    semi-diurnal case, where this is 1."""
-    step = half_min / 60.0 / 6.0
-    whole = round(step)
-    if whole < 1 or abs(step - whole) > NUMERAL_SLACK_H:
-        return None
-    return int(whole)
+
+def side_marks(half_min: float, side: str) -> list[dict]:
+    """The hour marks of one side of the dial, for a half cycle of
+    ``half_min`` minutes. ``side`` is "ebb" for the right side, high water
+    down to low, or "flood" for the left, low back up to high.
+
+    Each mark is {"n": whole hours left until the turn that side runs to,
+    "angle": degrees clockwise from the top, "label": whether it carries a
+    numeral}. The angle is where the hand points when exactly n hours are
+    left, by the same scaling as hand_fraction, so a numeral and the hand
+    always agree. Marks come in the order the hand passes them. A mark too
+    close to the top or bottom to be drawn clear of the high and low marks
+    is left out."""
+    if side not in ("ebb", "flood"):
+        raise ValueError("side must be 'ebb' or 'flood'")
+    hours = half_min / 60.0
+    if not (hours > 0) or not math.isfinite(hours):
+        return []
+    spacing = numeral_spacing(half_min)
+    every = 1 if hours <= HOUR_TICKS_UP_TO_H else spacing
+    base = 0.0 if side == "ebb" else 180.0
+    marks: list[dict] = []
+    n = (int(math.ceil(hours)) - 1) // every * every
+    while n >= 1:
+        along = 180.0 * (1.0 - n / hours)  # degrees from the start of the side
+        clear = min(along, 180.0 - along)
+        label = n % spacing == 0 and clear >= NUMERAL_CLEAR_DEG
+        if label or clear >= TICK_CLEAR_DEG:
+            marks.append({"n": n, "angle": round(base + along, 2), "label": label})
+        n -= every
+    return marks
 
 
 def dial_numerals(
@@ -234,26 +282,25 @@ def dial_numerals(
     next_high_min: float | None,
     prev_low_min: float | None = None,
     next_low_min: float | None = None,
-) -> dict[str, int | None]:
-    """Hours per division on each side of the dial: "ebb" for the right
-    side, high water down to low, and "flood" for the left, low back up to
-    high. None leaves that side's numerals off.
+) -> dict[str, list[dict]]:
+    """The hour marks on each side of the dial: "ebb" for the right side,
+    high water down to low, and "flood" for the left, low back up to high.
+    See side_marks for what a mark is.
 
-    Each half is measured on its own, as the hand is, so a diurnal tide's
-    twelve-hour halves read 10, 8, 6, 4, 2 where the nominal dial would say
-    5 to 1. Without a low between the highs each half is taken as half the
-    cycle; without any high the dial keeps the nominal hour, as the hand
-    keeps the mean cycle."""
+    Each half is measured on its own, as the hand is, so on a mixed or
+    diurnal tide a long fall and a short rise each get their own real
+    hours. Without a low between the highs each half is taken as half the
+    cycle; without any high the dial keeps the nominal six hours a side, as
+    the hand keeps the mean cycle."""
     cycle = tide_cycle(prev_high_min, next_high_min, prev_low_min, next_low_min)
     if cycle is None:
-        return {"ebb": 1, "flood": 1}
-    prev_high_min, low, next_high_min = cycle
-    if low is None:
-        low = prev_high_min + (next_high_min - prev_high_min) / 2.0
-    return {
-        "ebb": numeral_step(low - prev_high_min),
-        "flood": numeral_step(next_high_min - low),
-    }
+        ebb = flood = NOMINAL_HALF_MIN
+    else:
+        prev_high_min, low, next_high_min = cycle
+        if low is None:
+            low = prev_high_min + (next_high_min - prev_high_min) / 2.0
+        ebb, flood = low - prev_high_min, next_high_min - low
+    return {"ebb": side_marks(ebb, "ebb"), "flood": side_marks(flood, "flood")}
 
 
 def hand_angle(fraction: float) -> float:
